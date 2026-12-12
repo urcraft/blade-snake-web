@@ -1,0 +1,15 @@
+{
+  "name": "BLADE SNAKE",
+  "short_name": "BLADE SNAKE",
+  "description": "Haul a 72-metre turbine blade across a working port. The cab drives itself; you only steer.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#15181a",
+  "theme_color": "#F5C518",
+  "icons": [
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

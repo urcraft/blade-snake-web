@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="en-us">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+    <title>BLADE SNAKE</title>
+    <meta name="description" content="Haul a 72-metre turbine blade across a working port. The cab drives itself; you only steer. Free in the browser.">
+
+    <!-- Link previews for WhatsApp, LinkedIn, Slack, Discord, X. The URLs here have to be
+         absolute: every one of those scrapers fetches og:image on its own, with no page to
+         resolve a relative path against, and quietly shows no preview when it cannot. The
+         card is a JPEG and deliberately small -- WhatsApp only renders a thumbnail reliably
+         for modest images. -->
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="BLADE SNAKE">
+    <meta property="og:url" content="https://urcraft.github.io/blade-snake-web/">
+    <meta property="og:title" content="BLADE SNAKE">
+    <meta property="og:description" content="Haul a 72-metre turbine blade across a working port. The cab drives itself; you only steer. Free in the browser.">
+    <meta property="og:image" content="https://urcraft.github.io/blade-snake-web/social-card.jpg">
+    <meta property="og:image:type" content="image/jpeg">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="A yellow tractor unit swinging a 72-metre wind-turbine blade around a corner in a container port.">
+
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="BLADE SNAKE">
+    <meta name="twitter:description" content="Haul a 72-metre turbine blade across a working port. The cab drives itself; you only steer. Free in the browser.">
+    <meta name="twitter:image" content="https://urcraft.github.io/blade-snake-web/social-card.jpg">
+    <meta name="twitter:image:alt" content="A yellow tractor unit swinging a 72-metre wind-turbine blade around a corner in a container port.">
+
+    <meta name="theme-color" content="#F5C518">
+    <!-- Installed to a home screen, the manifest is the one place a page can ask for an
+         orientation and be given it without a gesture. Android honours it; iOS ignores the
+         orientation member, which is what the gate further down is for. -->
+    <meta name="mobile-web-app-capable" content="yes">
+    <link rel="manifest" href="site.webmanifest">
+    <link rel="shortcut icon" href="TemplateData/favicon.ico">
+    <link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
+    <link rel="apple-touch-icon" href="icon-512.png">
+    <link rel="stylesheet" href="TemplateData/style.css">
+    <style>
+      html, body { margin: 0; padding: 0; height: 100%; background: #15181a; overflow: hidden; }
+      #unity-canvas { background: #15181a; display: block; }
+      /* float the fullscreen button over the game instead of stacking it underneath,
+         so the canvas can own the whole viewport */
+      #unity-footer { position: fixed; right: 12px; bottom: 12px; z-index: 5; }
+      #unity-logo-title-footer, #unity-build-title { display: none; }
+      #unity-fullscreen-button { float: none; opacity: 0.55; }
+      #unity-fullscreen-button:hover { opacity: 1; }
+
+      /* ---------------------------------------------------------------- rotate gate
+         The yard is wide and the steering stick wants the bottom-left corner, so
+         portrait is not a smaller view of this game, it is an unplayable one.
+
+         No page can rotate a device by itself. Android will do it, but only from
+         fullscreen and only off a gesture; Safari does not implement the orientation
+         lock at all. So the gate asks, and offers the lock where the lock exists.
+
+         Visibility is media query only. That means it tracks the device with no resize
+         handler in the loop and cannot be left up by an event that did not fire. The
+         pointer and hover terms keep it away from a desktop window that happens to be
+         tall and narrow. */
+      #rotate-gate { display: none; }
+      @media (orientation: portrait) and (pointer: coarse) and (hover: none) {
+        #rotate-gate {
+          position: fixed; inset: 0; z-index: 10;
+          display: flex; flex-direction: column;
+          align-items: center; justify-content: center;
+          gap: 22px; padding: 0 30px;
+          background: #15181a; color: #E8EAEA;
+          font: 500 16px/1.5 "Bahnschrift", "DIN Alternate", "Segoe UI", system-ui, sans-serif;
+          text-align: center; -webkit-user-select: none; user-select: none;
+        }
+      }
+      /* hazard strip top and bottom, the same read as the bar in game */
+      #rotate-gate::before, #rotate-gate::after {
+        content: ""; position: absolute; left: 0; right: 0; height: 14px;
+        background: repeating-linear-gradient(135deg, #F5C518 0 16px, #15181a 16px 32px);
+      }
+      #rotate-gate::before { top: 0; }
+      #rotate-gate::after { bottom: 0; }
+
+      .gate-phone {
+        width: 76px; height: 122px; border: 5px solid #F5C518; border-radius: 13px;
+        position: relative; animation: gate-tilt 2.6s ease-in-out infinite;
+      }
+      .gate-phone::after {
+        content: ""; position: absolute; left: 50%; bottom: 7px;
+        width: 26px; height: 3px; margin-left: -13px; border-radius: 2px; background: #F5C518;
+      }
+      @keyframes gate-tilt {
+        0%, 26%  { transform: rotate(0deg); }
+        52%, 88% { transform: rotate(-90deg); }
+        100%     { transform: rotate(0deg); }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .gate-phone { animation: none; transform: rotate(-90deg); }
+      }
+
+      #rotate-gate h1 { margin: 0; font-size: 30px; letter-spacing: 0.06em; color: #F5C518; }
+      #rotate-gate p  { margin: 0; max-width: 21em; opacity: 0.72; }
+      #gate-fs {
+        font: inherit; font-weight: 700; letter-spacing: 0.08em;
+        padding: 15px 26px; border: 0; border-radius: 3px;
+        background: #F5C518; color: #15181a; cursor: pointer;
+      }
+      #gate-note { max-width: 23em; font-size: 13px; line-height: 1.45; opacity: 0.5; }
+
+      /* --------------------------------------------------------------- failure card
+         A phone has no console anyone is going to read, so anything that kills the load
+         has to put itself on the screen. Sits above the gate: if the player never
+         started there is nothing behind this worth turning the phone for. */
+      #crash {
+        display: none; position: fixed; inset: 0; z-index: 20;
+        flex-direction: column; align-items: center; justify-content: center;
+        gap: 16px; padding: 26px 20px;
+        background: #15181a; color: #E8EAEA;
+        font: 500 15px/1.5 "Bahnschrift", "DIN Alternate", "Segoe UI", system-ui, sans-serif;
+        text-align: center;
+      }
+      #crash h1 { margin: 0; font-size: 26px; letter-spacing: 0.06em; color: #E8613C; }
+      #crash p { margin: 0; max-width: 30em; opacity: 0.72; }
+      #crash-text {
+        margin: 0; width: 100%; max-width: 44em; max-height: 42vh; overflow: auto;
+        padding: 12px 14px; border-left: 3px solid #E8613C; background: #0E1112;
+        font: 400 11px/1.45 ui-monospace, "Cascadia Mono", Consolas, monospace;
+        text-align: left; white-space: pre-wrap; word-break: break-word; opacity: 0.8;
+      }
+      .crash-row { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+      .crash-btn {
+        font: inherit; font-weight: 700; font-size: 14px; letter-spacing: 0.06em;
+        padding: 13px 20px; border: 0; border-radius: 3px; cursor: pointer;
+        background: #F5C518; color: #15181a;
+      }
+      .crash-btn.ghost { background: transparent; color: #E8EAEA; box-shadow: inset 0 0 0 2px #3A4145; }
+    </style>
+  </head>
+  <body>
+    <div id="unity-container" class="unity-desktop">
+      <canvas id="unity-canvas" width=960 height=600 tabindex="-1"></canvas>
+      <div id="unity-loading-bar">
+        <div id="unity-logo"></div>
+        <div id="unity-progress-bar-empty">
+          <div id="unity-progress-bar-full"></div>
+        </div>
+      </div>
+      <div id="unity-warning"> </div>
+      <div id="unity-footer">
+        <div id="unity-logo-title-footer"></div>
+        <div id="unity-fullscreen-button"></div>
+        <div id="unity-build-title">BLADE SNAKE</div>
+      </div>
+    </div>
+
+    <div id="rotate-gate">
+      <div class="gate-phone"></div>
+      <h1>TURN YOUR PHONE</h1>
+      <p>BLADE SNAKE is played sideways. The yard needs the width, and the steering stick wants the bottom-left corner.</p>
+      <button id="gate-fs" type="button">GO FULLSCREEN AND LOCK</button>
+      <small id="gate-note"></small>
+    </div>
+
+    <div id="crash">
+      <h1>THAT DID NOT LOAD</h1>
+      <p>The player failed to start. The detail below says why — send it over if it keeps
+         happening.</p>
+      <pre id="crash-text"></pre>
+      <div class="crash-row">
+        <button id="crash-retry" class="crash-btn" type="button">TRY AGAIN</button>
+        <button id="crash-purge" class="crash-btn ghost" type="button">CLEAR CACHE AND RETRY</button>
+        <button id="crash-copy" class="crash-btn ghost" type="button">COPY DETAIL</button>
+      </div>
+    </div>
+
+    <script>
+      var canvas = document.querySelector("#unity-canvas");
+
+      // Shows a temporary message banner/ribbon for a few seconds, or
+      // a permanent error message on top of the canvas if type=='error'.
+      // If type=='warning', a yellow highlight color is used.
+      // Modify or remove this function to customize the visually presented
+      // way that non-critical warnings and error messages are presented to the
+      // user.
+      function unityShowBanner(msg, type) {
+        var warningBanner = document.querySelector("#unity-warning");
+        function updateBannerVisibility() {
+          warningBanner.style.display = warningBanner.children.length ? "block" : "none";
+        }
+        var div = document.createElement("div");
+        div.innerHTML = msg;
+        warningBanner.appendChild(div);
+        if (type == "error") div.style = "background: red; padding: 10px;";
+        else {
+          if (type == "warning") div.style = "background: yellow; padding: 10px;";
+          setTimeout(function() {
+            warningBanner.removeChild(div);
+            updateBannerVisibility();
+          }, 5000);
+        }
+        updateBannerVisibility();
+      }
+
+      var buildUrl = "Build";
+      var loaderUrl = buildUrl + "/BladeSnakeWeb.loader.js";
+      var config = {
+        arguments: [],
+        dataUrl: buildUrl + "/BladeSnakeWeb.data",
+        frameworkUrl: buildUrl + "/BladeSnakeWeb.framework.js",
+        codeUrl: buildUrl + "/BladeSnakeWeb.wasm",
+        streamingAssetsUrl: "StreamingAssets",
+        companyName: "DefaultCompany",
+        productName: "BLADE SNAKE",
+        productVersion: "1.0",
+        showBanner: unityShowBanner,
+      };
+
+      // ----------------------------------------------------------------- failure card
+      // Unity writes its own diagnosis to stderr -- "Out of memory", "Cannot enlarge
+      // memory arrays" -- and that line is what separates a device that ran out of room
+      // from a genuine fault in the player. The browser throws away everything the page
+      // does not keep, so keep the tail of it.
+      var logTail = [];
+      config.printErr = function (line) {
+        logTail.push(String(line));
+        if (logTail.length > 24) logTail.shift();
+      };
+
+      function crashReport(what) {
+        var n = navigator;
+        var mem = window.performance && performance.memory;
+        return [
+          String(what && what.stack ? what.stack : what),
+          "",
+          "-- last output --",
+          logTail.length ? logTail.join("\n") : "(nothing on stderr)",
+          "",
+          "-- device --",
+          "ua: " + n.userAgent,
+          "ram: " + (n.deviceMemory || "?") + " GB   cores: " + (n.hardwareConcurrency || "?"),
+          "screen: " + screen.width + "x" + screen.height + " @" + (window.devicePixelRatio || 1),
+          "heap cap: " + (mem ? Math.round(mem.jsHeapSizeLimit / 1048576) + " MB" : "?")
+        ].join("\n");
+      }
+
+      function showCrash(what) {
+        document.querySelector("#crash-text").textContent = crashReport(what);
+        document.querySelector("#crash").style.display = "flex";
+        document.querySelector("#unity-loading-bar").style.display = "none";
+      }
+
+      document.querySelector("#crash-retry").onclick = function () { location.reload(); };
+      document.querySelector("#crash-purge").onclick = function () {
+        // Unity keeps the .data and .wasm in IndexedDB. A half-written entry from a
+        // download that died reads back short, which the player meets as a bad pointer
+        // rather than as a missing file, so it is worth being able to throw it away.
+        try { indexedDB.deleteDatabase("UnityCache"); } catch (e) {}
+        setTimeout(function () { location.reload(); }, 400);
+      };
+      document.querySelector("#crash-copy").onclick = function () {
+        var t = document.querySelector("#crash-text").textContent;
+        if (navigator.clipboard) navigator.clipboard.writeText(t).then(function () {
+          document.querySelector("#crash-copy").textContent = "COPIED";
+        }, function () {});
+      };
+
+      if (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)) {
+        // Mobile device style: fill the whole browser client area with the game canvas:
+        var meta = document.createElement("meta");
+        meta.name = "viewport";
+        meta.content = "width=device-width, height=device-height, initial-scale=1.0, user-scalable=no, shrink-to-fit=yes";
+        document.getElementsByTagName("head")[0].appendChild(meta);
+        document.querySelector("#unity-container").className = "unity-mobile";
+        canvas.className = "unity-mobile";
+
+      } else {
+        // Desktop style: Render the game canvas in a window that can be maximized to fullscreen:
+        // Fit the 16:10 canvas to the window. Unity keeps the WebGL render target
+        // matched to the canvas DOM size, so this renders at full resolution rather
+        // than upscaling a fixed 960x600 buffer.
+        var fitCanvas = function () {
+          var aspect = 16 / 10;
+          var w = Math.min(window.innerWidth, window.innerHeight * aspect);
+          canvas.style.width = Math.round(w) + "px";
+          canvas.style.height = Math.round(w / aspect) + "px";
+        };
+        fitCanvas();
+        window.addEventListener("resize", fitCanvas);
+      }
+
+      // ------------------------------------------------------------------ rotate gate
+      // The same query the stylesheet uses, so what the page shows and what the game is
+      // told can never disagree.
+      var portraitMq = window.matchMedia("(orientation: portrait) and (pointer: coarse) and (hover: none)");
+      var gateBtn = document.querySelector("#gate-fs");
+      var gateNote = document.querySelector("#gate-note");
+      var docEl = document.documentElement;
+      var reqFull = docEl.requestFullscreen || docEl.webkitRequestFullscreen;
+      var canLock = !!(window.screen && screen.orientation && screen.orientation.lock);
+
+      if (reqFull && canLock) {
+        // Android. The lock is rejected outside fullscreen, which is why the two go
+        // together, and why this is a button rather than something done on load:
+        // fullscreen is only granted from a user gesture.
+        gateBtn.addEventListener("click", function () {
+          var p;
+          try { p = reqFull.call(docEl); } catch (e) { p = Promise.reject(e); }
+          Promise.resolve(p)
+            .then(function () { return screen.orientation.lock("landscape"); })
+            .catch(function () {
+              gateNote.textContent = "That did not take. Turn the phone by hand instead.";
+            });
+        });
+      } else {
+        // Every iPhone lands here: Safari implements neither element fullscreen nor the
+        // orientation lock, so there is nothing to offer but the truth.
+        gateBtn.remove();
+        gateNote.textContent = "This browser cannot rotate a page on its own. Turn the phone, and check that rotation lock is off.";
+      }
+
+      var game = null;
+      function gateSync() {
+        // Hold the shift while the overlay is up, so nothing is being crashed behind it.
+        if (portraitMq.matches && game) {
+          try { game.SendMessage("BLADE SNAKE", "WebPause"); } catch (e) {}
+        }
+      }
+      if (portraitMq.addEventListener) portraitMq.addEventListener("change", gateSync);
+      else portraitMq.addListener(gateSync);
+
+      document.querySelector("#unity-loading-bar").style.display = "block";
+
+      var script = document.createElement("script");
+      script.src = loaderUrl;
+      script.onerror = () => showCrash("Could not fetch " + loaderUrl);
+      script.onload = () => {
+        createUnityInstance(canvas, config, (progress) => {
+          document.querySelector("#unity-progress-bar-full").style.width = 100 * progress + "%";
+              }).then((unityInstance) => {
+                document.querySelector("#unity-loading-bar").style.display = "none";
+                document.querySelector("#unity-fullscreen-button").onclick = () => {
+                  unityInstance.SetFullscreen(1);
+                };
+                game = unityInstance;
+                gateSync();   // opened in portrait: do not run a shift behind the gate
+
+              }).catch((message) => {
+                // Never alert(): it truncates the stack to whatever fits, blocks the page
+                // behind a modal, and hands the player a dialog they can only dismiss.
+                showCrash(message);
+              });
+            };
+
+      document.body.appendChild(script);
+
+    </script>
+  </body>
+</html>
